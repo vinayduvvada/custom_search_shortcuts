@@ -1176,6 +1176,21 @@
       color: var(--text-muted);
     }
 
+    /* --- Alias badge on URL items --- */
+    .alias-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 10px;
+      background: var(--surface-alt);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      letter-spacing: 0.03em;
+    }
+
     /* --- Select dropdown --- */
     .form-group select {
       padding: 9px 12px;
@@ -1878,12 +1893,16 @@
         <div class="card-body">
           <div class="info-tip">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
-            <span>Use <code>%s</code> as the search text placeholder. Use <code>{{VAR_NAME}}</code> for environment variables.<br>Example: <code>https://google.com/search?q=%s&lang={{LANG}}</code></span>
+            <span>Use <code>%s</code> as the search text placeholder (<code>%S</code> for raw, unencoded text). Use <code>{{VAR_NAME}}</code> for environment variables, and <code>{{$url}}</code>, <code>{{$domain}}</code>, <code>{{$title}}</code> for the current page.<br>Example: <code>https://google.com/search?q=%s+site:{{$domain}}&lang={{LANG}}</code></span>
           </div>
           <form id="add-url-form" class="form-row">
             <div class="form-group">
               <label for="name">Name</label>
               <input type="text" id="name" placeholder="e.g., Google Search">
+            </div>
+            <div class="form-group" style="flex:0 0 110px">
+              <label for="url-alias" title="Short alias for omnibox (cs keyword). E.g. 'gh' matches GitHub faster.">Alias <span style="font-size:10px;color:var(--text-muted)">(optional)</span></label>
+              <input type="text" id="url-alias" placeholder="e.g., gh" maxlength="20" autocomplete="off" style="font-family:'SF Mono','Fira Code',monospace;font-size:12px;">
             </div>
             <div class="form-group" style="flex:2;position:relative">
               <label for="url">URL Template</label>
@@ -2344,6 +2363,7 @@
   <div class="toast" id="toast"></div>
 
   <script src="theme.js"></script>
+  <script src="url_builder.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

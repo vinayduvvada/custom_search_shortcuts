@@ -74,4 +74,60 @@ describe('substituteEnvVars', () => {
       expect(result).toBe('https://prod.example.com/q');
     });
   });
+
+  describe('empty arrays', () => {
+    test('returns URL unchanged when variables array is empty', () => {
+      const url = 'https://{{host}}/search?q=%s';
+      expect(substituteEnvVars(url, 'env-prod', [], ENVS)).toBe(url);
+    });
+
+    test('uses defaultValue when environments array is empty', () => {
+      const result = substituteEnvVars('https://{{host}}/q', 'env-prod', VARS, []);
+      expect(result).toBe('https://default.example.com/q');
+    });
+
+    test('returns URL unchanged when both arrays are empty', () => {
+      const url = 'https://{{host}}/q';
+      expect(substituteEnvVars(url, 'env-prod', [], [])).toBe(url);
+    });
+  });
+
+  describe('%s passthrough', () => {
+    test('does not modify %s placeholder during variable substitution', () => {
+      const result = substituteEnvVars('https://{{host}}/search?q=%s', 'env-prod', VARS, ENVS);
+      expect(result).toContain('%s');
+    });
+
+    test('URL with only %s and no variable placeholders is returned unchanged', () => {
+      const url = 'https://google.com/search?q=%s';
+      expect(substituteEnvVars(url, 'env-prod', VARS, ENVS)).toBe(url);
+    });
+  });
+
+  describe('multiple placeholders for the same variable', () => {
+    test('replaces all occurrences of the same variable in one URL', () => {
+      const result = substituteEnvVars('https://{{host}}/api/{{host}}/v1', 'env-prod', VARS, ENVS);
+      expect(result).toBe('https://prod.example.com/api/prod.example.com/v1');
+    });
+  });
+
+  describe('environment value overrides default', () => {
+    test('env-specific value takes precedence over defaultValue when both exist', () => {
+      const result = substituteEnvVars('https://{{port}}/path', 'env-prod', VARS, ENVS);
+      expect(result).toBe('https://443/path');
+      expect(result).not.toContain('8080');
+    });
+
+    test('env-specific value from a second environment is correctly applied', () => {
+      const result = substituteEnvVars('https://{{host}}/path', 'env-dev', VARS, ENVS);
+      expect(result).toBe('https://dev.example.com/path');
+    });
+  });
+
+  describe('unknown envId', () => {
+    test('falls back to defaultValue when envId does not match any environment', () => {
+      const result = substituteEnvVars('https://{{host}}/path', 'env-staging', VARS, ENVS);
+      expect(result).toBe('https://default.example.com/path');
+    });
+  });
 });

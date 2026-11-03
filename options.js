@@ -2,6 +2,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // --- Element Selectors ---
   const addUrlForm = document.getElementById('add-url-form');
   const nameInput = document.getElementById('name');
+  const aliasInput = document.getElementById('url-alias');
   const urlInput = document.getElementById('url');
   const urlList = document.getElementById('url-list');
   const urlEmpty = document.getElementById('url-empty');
@@ -346,6 +347,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const catBadge = catName
               ? `<span class="category-badge">${catName}</span>`
               : '';
+            const aliasBadge = item.alias
+              ? `<span class="alias-badge" title="Omnibox alias: ${item.alias}">${item.alias}</span>`
+              : '';
             const isChecked = bulkSelectedIds.has(item.id);
             const shortcutEntry = (data.keyboardShortcuts || []).find(s => s.urlId === item.id);
             const hasShortcut = !!shortcutEntry;
@@ -361,7 +365,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="list-item-name">${item.name}</div>
                 <div class="list-item-detail" title="${item.url}">${item.url}</div>
               </div>
-              ${catBadge}
+              ${catBadge}${aliasBadge}
               <div class="list-item-actions" style="position:relative">
                 <button class="btn btn-ghost btn-shortcut-url" data-id="${item.id}" title="${shortcutTitle}">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01"/><path d="M10 8h.01"/><path d="M14 8h.01"/><path d="M18 8h.01"/><path d="M8 12h.01"/><path d="M12 12h.01"/><path d="M16 12h.01"/><path d="M7 16h10"/></svg>
@@ -404,15 +408,21 @@ document.addEventListener('DOMContentLoaded', () => {
     e.preventDefault();
     if (editingUrlId) return;
     const name = nameInput.value.trim();
+    const alias = aliasInput.value.trim().toLowerCase();
     const url = urlInput.value.trim();
     const category = urlCategorySelect.value || undefined;
     if (name && url) {
       chrome.storage.sync.get({ urls: [] }, (data) => {
+        if (alias && data.urls.some(u => u.alias === alias)) {
+          return showToast('Another shortcut already uses that alias');
+        }
         const newItem = { id: `custom-search-${Date.now()}`, name, url };
+        if (alias) newItem.alias = alias;
         if (category) newItem.category = category;
         const newUrls = [...data.urls, newItem];
         chrome.storage.sync.set({ urls: newUrls }, () => {
           nameInput.value = '';
+          aliasInput.value = '';
           urlInput.value = '';
           urlCategorySelect.value = '';
           hintDismissed = false;
@@ -462,6 +472,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const urlItem = data.urls.find(item => item.id === urlId);
         if (urlItem) {
           nameInput.value = urlItem.name;
+          aliasInput.value = urlItem.alias || '';
           urlInput.value = urlItem.url;
           populateCategorySelect(data.categories, urlItem.category);
           editingUrlId = urlId;
@@ -476,6 +487,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const urlItem = data.urls.find(item => item.id === urlId);
         if (urlItem) {
           nameInput.value = urlItem.name + ' (Copy)';
+          aliasInput.value = '';
           urlInput.value = urlItem.url;
           populateCategorySelect(data.categories, urlItem.category);
           editingUrlId = null;
@@ -520,7 +532,7 @@ document.addEventListener('DOMContentLoaded', () => {
       showToast('Enter a URL template first');
       return;
     }
-    if (!urlTemplate.includes('%s') && !/\{\{.+?\}\}/.test(urlTemplate)) {
+    if (!hasSearchPlaceholder(urlTemplate) && !hasUserVariables(urlTemplate)) {
       showToast('URL has no %s placeholder — opening as-is');
       chrome.tabs.create({ url: urlTemplate });
       return;
@@ -530,7 +542,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const variable = data.variables.find(v => v.name === varName.trim());
         return variable ? (variable.defaultValue || match) : match;
       });
-      resolved = resolved.replaceAll('%s', encodeURIComponent('test'));
+      resolved = buildSearchUrl(resolved, 'test', { url: 'https://example.com/', title: 'Example' });
       try {
         new URL(resolved);
         chrome.tabs.create({ url: resolved });
@@ -542,13 +554,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
   updateBtn.addEventListener('click', () => {
     const name = nameInput.value.trim();
+    const alias = aliasInput.value.trim().toLowerCase();
     const url = urlInput.value.trim();
     const category = urlCategorySelect.value || undefined;
     if (name && url && editingUrlId) {
       chrome.storage.sync.get({ urls: [] }, (data) => {
+        if (alias && data.urls.some(u => u.alias === alias && u.id !== editingUrlId)) {
+          return showToast('Another shortcut already uses that alias');
+        }
         const newUrls = data.urls.map(item => {
           if (item.id === editingUrlId) {
             const updated = { ...item, name, url };
+            if (alias) { updated.alias = alias; } else { delete updated.alias; }
             if (category) { updated.category = category; } else { delete updated.category; }
             return updated;
           }
@@ -556,6 +573,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         chrome.storage.sync.set({ urls: newUrls }, () => {
           nameInput.value = '';
+          aliasInput.value = '';
           urlInput.value = '';
           urlCategorySelect.value = '';
           editingUrlId = null;
@@ -795,10 +813,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btn.classList.contains('btn-remove-var')) {
       chrome.storage.sync.get({ variables: [], environments: [] }, (data) => {
         const filteredVariables = data.variables.filter(v => v.name !== variableName);
-        const updatedEnvs = data.environments.map(env => {
-          env.values = env.values.filter(v => v.key !== variableName);
-          return env;
-        });
+        const updatedEnvs = data.environments.map(env => ({
+          ...env,
+          values: env.values.filter(v => v.key !== variableName)
+        }));
         chrome.storage.sync.set({ variables: filteredVariables, environments: updatedEnvs }, () => {
           loadVariables();
           loadEnvs();
@@ -819,10 +837,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const newVariables = data.variables.map(v =>
           v.name === editingVariable ? { ...v, name, defaultValue } : v
         );
-        const updatedEnvs = data.environments.map(env => {
-          env.values = env.values.map(val => val.key === editingVariable ? { ...val, key: name } : val);
-          return env;
-        });
+        const updatedEnvs = data.environments.map(env => ({
+          ...env,
+          values: env.values.map(val => val.key === editingVariable ? { ...val, key: name } : val)
+        }));
         chrome.storage.sync.set({ variables: newVariables, environments: updatedEnvs }, () => {
           variableNameInput.value = '';
           variableDefaultValueInput.value = '';
@@ -1025,20 +1043,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     chrome.storage.sync.get({ environments: [] }, (data) => {
       const newEnvironments = data.environments.map(env => {
-        if (env.id === envId) {
-          let variableFound = false;
-          env.values = env.values.map(v => {
-            if (v.key === variableName) {
-              variableFound = true;
-              return { ...v, value: newValue };
-            }
-            return v;
-          });
-          if (!variableFound) {
-            env.values.push({ key: variableName, value: newValue });
+        if (env.id !== envId) return env;
+        let variableFound = false;
+        const updatedValues = env.values.map(v => {
+          if (v.key === variableName) {
+            variableFound = true;
+            return { ...v, value: newValue };
           }
-        }
-        return env;
+          return v;
+        });
+        if (!variableFound) updatedValues.push({ key: variableName, value: newValue });
+        return { ...env, values: updatedValues };
       });
 
       chrome.storage.sync.set({ environments: newEnvironments }, () => {

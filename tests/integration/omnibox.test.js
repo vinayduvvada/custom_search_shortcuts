@@ -91,6 +91,65 @@ test.describe('Omnibox — scoreMatch via service worker', () => {
   });
 });
 
+test.describe('Omnibox — alias scoring via service worker', () => {
+  const ALIAS_URLS = [
+    { id: 'a1', name: 'GitHub',         url: 'https://github.com/search?q=%s',        alias: 'gh',  source: 'custom' },
+    { id: 'a2', name: 'Stack Overflow', url: 'https://stackoverflow.com/search?q=%s', alias: 'so',  source: 'custom' },
+    { id: 'a3', name: 'Google',         url: 'https://www.google.com/search?q=%s',               source: 'custom' }
+  ];
+
+  test('alias exact match scores 500 (higher than name exact at 300)', async () => {
+    const result = await serviceWorker.evaluate(({ urls }) => {
+      const u = urls.find(u => u.id === 'a1');
+      return scoreMatch(u.name.toLowerCase(), 'gh', false, u.alias || '');
+    }, { urls: ALIAS_URLS });
+
+    expect(result).toBe(500);
+  });
+
+  test('alias exact match surfaces correct shortcut first', async () => {
+    await seedStorage(serviceWorker, { urls: ALIAS_URLS, favorites: [], categories: [] });
+
+    const results = await serviceWorker.evaluate(({ urls }) => {
+      const prefix = 'gh';
+      return urls
+        .map(u => ({ id: u.id, score: scoreMatch(u.name.toLowerCase(), prefix, false, u.alias || '') }))
+        .filter(s => s.score >= 0)
+        .sort((a, b) => b.score - a.score);
+    }, { urls: ALIAS_URLS });
+
+    expect(results[0].id).toBe('a1');
+    expect(results[0].score).toBe(500);
+  });
+
+  test('URL without alias is still matched by name when a prefix matches', async () => {
+    await seedStorage(serviceWorker, { urls: ALIAS_URLS, favorites: [], categories: [] });
+
+    const results = await serviceWorker.evaluate(({ urls }) => {
+      const prefix = 'goo';
+      return urls
+        .map(u => ({ id: u.id, score: scoreMatch(u.name.toLowerCase(), prefix, false, u.alias || '') }))
+        .filter(s => s.score >= 0)
+        .sort((a, b) => b.score - a.score);
+    }, { urls: ALIAS_URLS });
+
+    expect(results[0].id).toBe('a3');
+    expect(results[0].score).toBe(200);
+  });
+
+  test('no results when prefix matches neither name nor alias of any shortcut', async () => {
+    await seedStorage(serviceWorker, { urls: ALIAS_URLS, favorites: [], categories: [] });
+
+    const results = await serviceWorker.evaluate(({ urls }) => {
+      return urls
+        .map(u => ({ id: u.id, score: scoreMatch(u.name.toLowerCase(), 'zzz', false, u.alias || '') }))
+        .filter(s => s.score >= 0);
+    }, { urls: ALIAS_URLS });
+
+    expect(results).toHaveLength(0);
+  });
+});
+
 test.describe('Omnibox — escapeOmni via service worker', () => {
   test('escapes XML special characters', async () => {
     const result = await serviceWorker.evaluate(() => escapeOmni('a & <b> "c"'));

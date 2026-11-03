@@ -1,3 +1,12 @@
+if (typeof importScripts === 'function') {
+  importScripts('url_builder.js');
+} else if (typeof module !== 'undefined') {
+  Object.assign(globalThis, require('./url_builder.js'));
+}
+
+const MULTI_SEARCH_PREFIX = 'searchAll|';
+const MULTI_SEARCH_MAX_TABS = 10;
+
 // Preset URL to category mapping (for grouping presets in context menu)
 const PRESET_CATEGORY_MAP = {
   'https://www.google.com/search?q=%s': 'General Search',
@@ -69,7 +78,7 @@ function loadMenuItems() {
         // Helper to add a URL menu item under a given parent
         const addUrlMenu = (urlItem, parentMenuId, idSuffix) => {
           const suffix = idSuffix || '';
-          const hasVariablesInUrl = /\{\{(.+?)\}\}/.test(urlItem.url);
+          const hasVariablesInUrl = hasUserVariables(urlItem.url);
           const hasEnvironments = environments && environments.length > 0;
           const shouldShowEnvironments = hasVariablesInUrl && hasEnvironments;
           const urlMenuId = shouldShowEnvironments ? `parent_${urlItem.id}${suffix}` : `${urlItem.id}|NO_ENV${suffix}`;
@@ -194,11 +203,26 @@ function loadMenuItems() {
                 contexts: ['selection'],
                 parentId: 'customSearchParent'
               });
-              nonPresetUrls.filter(u => u.category === cat.id)
-                .forEach(urlItem => {
-                  const suffix = favSet.has(urlItem.id) ? '_cat' : '';
-                  addUrlMenu(urlItem, categoryMap[cat.id], suffix);
+              const catUrls = nonPresetUrls.filter(u => u.category === cat.id);
+              if (catUrls.length > 1) {
+                const count = Math.min(catUrls.length, MULTI_SEARCH_MAX_TABS);
+                chrome.contextMenus.create({
+                  id: `${MULTI_SEARCH_PREFIX}${cat.id}`,
+                  title: `🔎 Search all (${count})`,
+                  contexts: ['selection'],
+                  parentId: categoryMap[cat.id]
                 });
+                chrome.contextMenus.create({
+                  id: `separator-searchAll-${cat.id}`,
+                  type: 'separator',
+                  contexts: ['selection'],
+                  parentId: categoryMap[cat.id]
+                });
+              }
+              catUrls.forEach(urlItem => {
+                const suffix = favSet.has(urlItem.id) ? '_cat' : '';
+                addUrlMenu(urlItem, categoryMap[cat.id], suffix);
+              });
             });
             sectionsRendered++;
           }
@@ -256,6 +280,52 @@ function substituteEnvVars(url, envId, variables, environments) {
   });
 }
 
+/**
+ * Builds a page context object from a chrome Tab for built-in placeholders.
+ * @param {chrome.tabs.Tab} [tab]
+ * @returns {{ url: string, title: string }}
+ */
+function getPageContext(tab) {
+  return { url: (tab && tab.url) || '', title: (tab && tab.title) || '' };
+}
+
+/**
+ * Returns the URLs to open for a category multi-search, capped at a tab limit.
+ * Presets are excluded because they never belong to user categories.
+ * @param {Array<object>} urls
+ * @param {string} categoryId
+ * @param {number} [limit=MULTI_SEARCH_MAX_TABS]
+ * @returns {Array<object>}
+ */
+function getMultiSearchTargets(urls, categoryId, limit) {
+  const max = typeof limit === 'number' && limit > 0 ? limit : MULTI_SEARCH_MAX_TABS;
+  return (urls || [])
+    .filter(u => u.source !== 'preset' && categoryId && u.category === categoryId)
+    .slice(0, max);
+}
+
+/**
+ * Opens a search for every shortcut in a category.
+ * The first tab is focused; the rest open in the background, in order.
+ * @param {string} categoryId
+ * @param {string} query
+ * @param {chrome.tabs.Tab} [tab] - Tab the search was launched from.
+ */
+function runMultiSearch(categoryId, query, tab) {
+  chrome.storage.sync.get({ urls: [], variables: [], environments: [], settings: {} }, (data) => {
+    const targets = getMultiSearchTargets(data.urls, categoryId);
+    const pageContext = getPageContext(tab);
+    const openNext = (data.settings.tabPosition || 'next') === 'next' && tab && typeof tab.index === 'number';
+    targets.forEach((urlItem, i) => {
+      const resolvedUrl = substituteEnvVars(urlItem.url, 'NO_ENV', data.variables, data.environments);
+      const tabOpts = { url: buildSearchUrl(resolvedUrl, query, pageContext), active: i === 0 };
+      if (openNext) tabOpts.index = tab.index + 1 + i;
+      chrome.tabs.create(tabOpts);
+      recordUsage(urlItem.id, query);
+    });
+  });
+}
+
 // Listen for clicks on context menu items
 if (typeof chrome !== 'undefined') chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === 'manage') {
@@ -279,6 +349,11 @@ if (typeof chrome !== 'undefined') chrome.contextMenus.onClicked.addListener((in
     return;
   }
 
+  if (info.menuItemId.startsWith(MULTI_SEARCH_PREFIX)) {
+    runMultiSearch(info.menuItemId.substring(MULTI_SEARCH_PREFIX.length), info.selectionText || '', tab);
+    return;
+  }
+
   if (info.menuItemId.startsWith('parent_')) return; // Ignore clicks on parent menu items
 
   const cleanedId = info.menuItemId.replace(/_(cat|preset)$/, '');
@@ -289,38 +364,54 @@ if (typeof chrome !== 'undefined') chrome.contextMenus.onClicked.addListener((in
     const urlItem = data.urls.find(item => item.id === urlId);
     if (urlItem) {
       const resolvedUrl = substituteEnvVars(urlItem.url, envId, data.variables, data.environments);
-      const finalUrl = resolvedUrl.replaceAll('%s', encodeURIComponent(info.selectionText));
+      const finalUrl = buildSearchUrl(resolvedUrl, info.selectionText || '', getPageContext(tab));
       const tabOpts = { url: finalUrl };
-      if ((data.settings.tabPosition || 'next') === 'next') tabOpts.index = tab.index + 1;
+      if ((data.settings.tabPosition || 'next') === 'next' && tab && typeof tab.index === 'number') {
+        tabOpts.index = tab.index + 1;
+      }
       chrome.tabs.create(tabOpts);
-      recordUsage(urlId);
+      recordUsage(urlId, info.selectionText);
     }
   });
 });
 
 /**
  * Records a search usage event for a URL into chrome.storage.local.
- * Stores { lastUsed: timestamp, useCount: number } keyed by urlId.
+ * Stores { lastUsed: timestamp, useCount: number, recentQueries: string[] } keyed by urlId.
  * @param {string} urlId
+ * @param {string} [query] - Optional search query to record in recent history.
  */
 // Serializes read-modify-write per URL so rapid recordUsage calls don't clobber each other.
 const _usageQueues = {};
+const RECENT_QUERIES_LIMIT = 5;
 
-function recordUsage(urlId) {
+function recordUsage(urlId, query) {
   if (!urlId) return;
   const key = `usage_${urlId}`;
   const prev = _usageQueues[key] || Promise.resolve();
-  _usageQueues[key] = prev.then(() => {
+  const next = prev.then(() => {
     return new Promise((resolve) => {
-      chrome.storage.local.get({ [key]: { lastUsed: 0, useCount: 0 } }, (data) => {
+      chrome.storage.local.get({ [key]: { lastUsed: 0, useCount: 0, recentQueries: [] } }, (data) => {
         const entry = data[key];
+        const recentQueries = entry.recentQueries || [];
+        if (query && query.trim()) {
+          const trimmed = query.trim();
+          const deduped = recentQueries.filter(q => q !== trimmed);
+          deduped.unshift(trimmed);
+          entry.recentQueries = deduped.slice(0, RECENT_QUERIES_LIMIT);
+        } else {
+          entry.recentQueries = recentQueries;
+        }
         chrome.storage.local.set({
-          [key]: { lastUsed: Date.now(), useCount: (entry.useCount || 0) + 1 }
+          [key]: { lastUsed: Date.now(), useCount: (entry.useCount || 0) + 1, recentQueries: entry.recentQueries }
         }, resolve);
       });
     });
+  }).finally(() => {
+    if (_usageQueues[key] === next) delete _usageQueues[key];
   });
-  return _usageQueues[key];
+  _usageQueues[key] = next;
+  return next;
 }
 
 // Listen for changes in storage to update menu items
@@ -334,6 +425,10 @@ if (typeof chrome !== 'undefined') {
 
 // --- Keyboard Shortcut Handler ---
 if (typeof chrome !== 'undefined') chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === 'RECORD_USAGE') {
+    recordUsage(message.urlId, message.query);
+    return;
+  }
   if (message.type !== 'KEYBOARD_SHORTCUT_SEARCH') return;
 
   const { urlId, selectedText } = message;
@@ -343,14 +438,14 @@ if (typeof chrome !== 'undefined') chrome.runtime.onMessage.addListener((message
 
     // For keyboard shortcuts, use the default variable values (no environment)
     const resolvedUrl = substituteEnvVars(urlItem.url, 'NO_ENV', data.variables, data.environments);
-    const finalUrl = resolvedUrl.replaceAll('%s', encodeURIComponent(selectedText));
+    const finalUrl = buildSearchUrl(resolvedUrl, selectedText, getPageContext(sender.tab));
 
     const tabOpts = { url: finalUrl };
     if (sender.tab && (data.settings.tabPosition || 'next') === 'next') {
       tabOpts.index = sender.tab.index + 1;
     }
     chrome.tabs.create(tabOpts);
-    recordUsage(urlId);
+    recordUsage(urlId, selectedText);
   });
 });
 
@@ -371,21 +466,27 @@ function escapeOmni(str) {
 }
 
 /**
- * Scores a shortcut name against a search prefix for ranking.
+ * Scores a shortcut name (and optional alias) against a search prefix for ranking.
  * Higher score = better match. Returns -1 for no match.
  * @param {string} name - Shortcut name (lowercase).
  * @param {string} prefix - User typed prefix (lowercase).
  * @param {boolean} isFav - Whether the shortcut is a favorite.
+ * @param {string} [alias] - Optional alias (lowercase).
  * @returns {number}
  */
-function scoreMatch(name, prefix, isFav) {
+function scoreMatch(name, prefix, isFav, alias) {
   const bonus = isFav ? 1000 : 0;
-  if (name === prefix) return 300 + bonus;         // exact match
-  if (name.startsWith(prefix)) return 200 + bonus;  // starts-with
+  // Alias exact match is the highest non-favorite signal
+  if (alias && alias === prefix) return 500 + bonus;
+  if (name === prefix) return 300 + bonus;         // exact name match
+  if (name.startsWith(prefix)) return 200 + bonus;  // name starts-with
   // match start of any word in the name (e.g. "stack" matches "Stack Overflow")
   const words = name.split(/[\s_\-]+/);
   if (words.some(w => w.startsWith(prefix))) return 150 + bonus;
   if (name.includes(prefix)) return 100 + bonus;     // substring
+  // Alias prefix/substring match
+  if (alias && alias.startsWith(prefix)) return 120 + bonus;
+  if (alias && alias.includes(prefix)) return 70 + bonus;
   // initials match (e.g. "so" matches "Stack Overflow")
   const initials = words.map(w => w[0]).join('');
   if (initials.startsWith(prefix)) return 80 + bonus;
@@ -401,17 +502,115 @@ function getDomainForOmni(url) {
   try { return new URL(url.replace('%s', 'x')).hostname; } catch { return ''; }
 }
 
+/**
+ * Splits an omnibox shortcut token into a shortcut name and an optional environment name.
+ * Example: "api@prod" -> { name: "api", envName: "prod" }.
+ * @param {string} token
+ * @returns {{ name: string, envName: string }}
+ */
+function parseShortcutToken(token) {
+  const value = token || '';
+  const at = value.lastIndexOf('@');
+  if (at <= 0) return { name: value, envName: '' };
+  return { name: value.substring(0, at), envName: value.substring(at + 1) };
+}
+
+/**
+ * Splits a shortcut token on "@env" only when the suffix matches a known environment
+ * (or is still being typed, i.e. a trailing "@"), so names containing "@" keep working.
+ * @param {string} token
+ * @param {Array<object>} environments
+ * @returns {{ name: string, envName: string, env: object|null }}
+ */
+function splitEnvToken(token, environments) {
+  const parsed = parseShortcutToken(token);
+  if (parsed.name === (token || '')) return { name: parsed.name, envName: '', env: null };
+  if (!parsed.envName) return { name: parsed.name, envName: '', env: null };
+  const env = findEnvironmentByName(environments, parsed.envName);
+  return env ? { name: parsed.name, envName: parsed.envName, env } : { name: token, envName: '', env: null };
+}
+
+/**
+ * Finds an environment by name (case-insensitive): exact match first, then prefix match.
+ * @param {Array<{id: string, name: string}>} environments
+ * @param {string} envName
+ * @returns {object|null}
+ */
+function findEnvironmentByName(environments, envName) {
+  if (!envName || !environments || environments.length === 0) return null;
+  const target = envName.toLowerCase();
+  return environments.find(e => (e.name || '').toLowerCase() === target)
+    || environments.find(e => (e.name || '').toLowerCase().startsWith(target))
+    || null;
+}
+
+/**
+ * Resolves raw omnibox input into the shortcut, query and environment to use.
+ * Resolution order:
+ *   1. Full shortcut name (longest first), optionally followed by "@env"
+ *   2. First token as alias / exact name / name prefix / name substring, optionally "token@env"
+ *   3. Fallback: whole input as query on the first favorite, a Google shortcut, or the first URL
+ * @param {string} text - Raw omnibox input.
+ * @param {Array<object>} urls
+ * @param {Array<object>} [environments]
+ * @param {Array<string>} [favorites]
+ * @returns {{ urlItem: object, query: string, envId: string, fallback: boolean }|null}
+ */
+function resolveOmniboxInput(text, urls, environments, favorites) {
+  const input = (text || '').trim();
+  if (!input || !urls || urls.length === 0) return null;
+  const lowerInput = input.toLowerCase();
+  const envs = environments || [];
+
+  const byNameLength = [...urls].sort((a, b) => b.name.length - a.name.length);
+  for (const u of byNameLength) {
+    const name = u.name.toLowerCase();
+    if (!name) continue;
+    if (lowerInput === name) return { urlItem: u, query: '', envId: 'NO_ENV', fallback: false };
+    if (lowerInput.startsWith(name + ' ')) {
+      return { urlItem: u, query: input.substring(name.length).trim(), envId: 'NO_ENV', fallback: false };
+    }
+    if (lowerInput.startsWith(name + '@')) {
+      const match = input.substring(name.length + 1).match(/^(\S+)\s*(.*)$/);
+      const env = match && findEnvironmentByName(envs, match[1]);
+      if (env) return { urlItem: u, query: match[2].trim(), envId: env.id, fallback: false };
+    }
+  }
+
+  const parts = input.split(/\s+/);
+  const { name, env } = splitEnvToken(parts[0], envs);
+  const query = parts.slice(1).join(' ');
+  const findByToken = (token) => urls.find(u => u.alias && u.alias.toLowerCase() === token)
+    || urls.find(u => u.name.toLowerCase() === token)
+    || urls.find(u => u.name.toLowerCase().startsWith(token))
+    || urls.find(u => u.name.toLowerCase().includes(token));
+  // Retry without an unknown "@env" suffix so "api@qa" still resolves to the "api" shortcut
+  const urlItem = findByToken(name.toLowerCase())
+    || (!env && name.includes('@') ? findByToken(parseShortcutToken(name).name.toLowerCase()) : undefined);
+  if (urlItem) {
+    return { urlItem, query, envId: env ? env.id : 'NO_ENV', fallback: false };
+  }
+
+  const favSet = new Set(favorites || []);
+  const fallbackItem = urls.find(u => favSet.has(u.id))
+    || urls.find(u => u.name.toLowerCase().includes('google'))
+    || urls[0];
+  return { urlItem: fallbackItem, query: input, envId: 'NO_ENV', fallback: true };
+}
+
 if (typeof chrome !== 'undefined') chrome.omnibox.onInputChanged.addListener((text, suggest) => {
-  chrome.storage.sync.get({ urls: [], favorites: [], categories: [] }, (data) => {
+  chrome.storage.sync.get({ urls: [], favorites: [], categories: [], environments: [] }, (data) => {
     const input = text.trim().toLowerCase();
     const favSet = new Set(data.favorites || []);
     const catMap = {};
     (data.categories || []).forEach(c => { catMap[c.id] = c.name; });
 
-    // Split into shortcut-filter and query parts
+    // Split into shortcut-filter and query parts; "name@env" targets an environment
     const parts = input.split(/\s+/);
-    const prefix = parts[0] || '';
+    const { name: prefix, envName, env: targetEnv } = splitEnvToken(parts[0] || '', data.environments);
     const queryText = parts.slice(1).join(' ');
+    const envSuffix = targetEnv ? '@' + envName : '';
+    const envLabel = targetEnv ? ` <dim>@${escapeOmni(targetEnv.name)}</dim>` : '';
 
     // Score and sort all shortcuts
     let scored;
@@ -420,7 +619,7 @@ if (typeof chrome !== 'undefined') chrome.omnibox.onInputChanged.addListener((te
       scored = data.urls.map(u => ({ item: u, score: favSet.has(u.id) ? 1000 : 0 }));
     } else {
       scored = data.urls
-        .map(u => ({ item: u, score: scoreMatch(u.name.toLowerCase(), prefix, favSet.has(u.id)) }))
+        .map(u => ({ item: u, score: scoreMatch(u.name.toLowerCase(), prefix, favSet.has(u.id), u.alias ? u.alias.toLowerCase() : '') }))
         .filter(s => s.score >= 0);
     }
     scored.sort((a, b) => b.score - a.score);
@@ -443,11 +642,12 @@ if (typeof chrome !== 'undefined') chrome.omnibox.onInputChanged.addListener((te
       const u = s.item;
       const domain = getDomainForOmni(u.url);
       const catLabel = u.category && catMap[u.category] ? ` [${escapeOmni(catMap[u.category])}]` : '';
+      const aliasLabel = u.alias ? ` <dim>[~${escapeOmni(u.alias)}]</dim>` : '';
       const favLabel = favSet.has(u.id) ? '★ ' : '';
       const q = queryText || '...';
       return {
-        content: u.name + (queryText ? ' ' + queryText : ''),
-        description: `${favLabel}<match>${escapeOmni(u.name)}</match>${catLabel} <dim>${escapeOmni(domain)}</dim> — "${escapeOmni(q)}"`
+        content: u.name + envSuffix + (queryText ? ' ' + queryText : ''),
+        description: `${favLabel}<match>${escapeOmni(u.name)}</match>${envLabel}${catLabel}${aliasLabel} <dim>${escapeOmni(domain)}</dim> — "${escapeOmni(q)}"`
       };
     });
     suggest(suggestions);
@@ -456,54 +656,16 @@ if (typeof chrome !== 'undefined') chrome.omnibox.onInputChanged.addListener((te
 
 if (typeof chrome !== 'undefined') chrome.omnibox.onInputEntered.addListener((text, disposition) => {
   chrome.storage.sync.get({ urls: [], variables: [], environments: [], favorites: [], settings: {} }, (data) => {
-    const input = text.trim();
-    if (!input) return;
+    const resolved = resolveOmniboxInput(text, data.urls, data.environments, data.favorites);
+    if (!resolved) return;
 
-    const favSet = new Set(data.favorites || []);
-    const lowerInput = input.toLowerCase();
-
-    // When the user picks a suggestion, content is "Name query..." — match by full name first
-    // Try exact full-name match (the name could be multi-word like "Stack Overflow")
-    let urlItem = data.urls.find(u => lowerInput.startsWith(u.name.toLowerCase() + ' '));
-    let query = urlItem ? input.substring(urlItem.name.length).trim() : '';
-
-    // Try exact name match with no trailing query (user selected suggestion with no query yet)
-    if (!urlItem) {
-      urlItem = data.urls.find(u => u.name.toLowerCase() === lowerInput);
-      query = '';
-    }
-
-    if (!urlItem) {
-      // Split first word as shortcut prefix, rest as query
-      const parts = input.split(/\s+/);
-      const shortcutName = parts[0].toLowerCase();
-      query = parts.slice(1).join(' ');
-      urlItem = data.urls.find(u => u.name.toLowerCase() === shortcutName);
-      if (!urlItem) urlItem = data.urls.find(u => u.name.toLowerCase().startsWith(shortcutName));
-      if (!urlItem) urlItem = data.urls.find(u => u.name.toLowerCase().includes(shortcutName));
-
-      // If matched by partial prefix and there's no query text, the user hit Enter
-      // on the default suggestion with just a prefix — don't search yet, open the
-      // URL with an empty query so the user lands on the search page ready to type
-    }
-
-    // If still no match, treat entire input as query and use the top favorite or first URL
-    if (!urlItem && data.urls.length > 0) {
-      const favUrls = data.urls.filter(u => favSet.has(u.id));
-      urlItem = favUrls[0] || data.urls.find(u => u.name.toLowerCase().includes('google')) || data.urls[0];
-      const resolvedUrl = substituteEnvVars(urlItem.url, 'NO_ENV', data.variables, data.environments);
-      const finalUrl = resolvedUrl.replaceAll('%s', encodeURIComponent(input));
+    const { urlItem, query, envId } = resolved;
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      const resolvedUrl = substituteEnvVars(urlItem.url, envId, data.variables, data.environments);
+      const finalUrl = buildSearchUrl(resolvedUrl, query, getPageContext(tabs && tabs[0]));
       openOmniboxResult(finalUrl, disposition);
-      recordUsage(urlItem.id);
-      return;
-    }
-
-    if (urlItem) {
-      const resolvedUrl = substituteEnvVars(urlItem.url, 'NO_ENV', data.variables, data.environments);
-      const finalUrl = resolvedUrl.replaceAll('%s', encodeURIComponent(query));
-      openOmniboxResult(finalUrl, disposition);
-      recordUsage(urlItem.id);
-    }
+      recordUsage(urlItem.id, query);
+    });
   });
 });
 
@@ -533,5 +695,10 @@ function openOmniboxResult(url, disposition) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { scoreMatch, substituteEnvVars, escapeOmni, getDomainForOmni, recordUsage, PRESET_CATEGORY_MAP };
+  module.exports = {
+    scoreMatch, substituteEnvVars, escapeOmni, getDomainForOmni, recordUsage, PRESET_CATEGORY_MAP,
+    buildSearchUrl, hasUserVariables, getPageContext, getMultiSearchTargets,
+    parseShortcutToken, splitEnvToken, findEnvironmentByName, resolveOmniboxInput,
+    MULTI_SEARCH_PREFIX, MULTI_SEARCH_MAX_TABS
+  };
 }

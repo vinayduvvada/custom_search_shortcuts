@@ -17,7 +17,10 @@ tests/
 │   ├── escapeOmni.test.js           ← XML escaping for omnibox descriptions
 │   ├── getDomainForOmni.test.js     ← hostname extraction helper
 │   ├── eventToShortcutString.test.js ← keyboard shortcut normalisation
-│   └── popupHelpers.test.js         ← getInitials, getIconColor, getDomain, resolveUrlWithDefaults
+│   ├── popupHelpers.test.js         ← getInitials, getIconColor, getDomain, resolveUrlWithDefaults
+│   ├── buildSearchUrl.test.js       ← url_builder.js: %s / %S / {{$url}} / {{$domain}} / {{$title}}
+│   ├── omniboxResolve.test.js       ← omnibox @env targeting, longest-name match, fallback
+│   └── multiSearch.test.js          ← category "Search all" target selection, page context
 └── integration/
     ├── helpers/
     │   └── extensionHelper.js       ← shared setup: launch Chrome, seed/read storage
@@ -25,7 +28,8 @@ tests/
     ├── contextMenu.test.js          ← menu rebuild and URL construction in service worker
     ├── usageTracking.test.js        ← recordUsage increments and timestamps
     ├── omnibox.test.js              ← scoreMatch, escapeOmni, getDomainForOmni via service worker
-    └── popup.test.js                ← popup UI: empty state, list, filter, query bar, sort pills
+    ├── popup.test.js                ← popup UI: empty state, list, filter, query bar, sort pills
+    └── multiSearch.test.js          ← Search All tabs + usage, resolveOmniboxInput / buildSearchUrl in service worker
 ```
 
 ---
@@ -86,9 +90,12 @@ PASS tests/unit/escapeOmni.test.js
 PASS tests/unit/getDomainForOmni.test.js
 PASS tests/unit/eventToShortcutString.test.js
 PASS tests/unit/popupHelpers.test.js
+PASS tests/unit/buildSearchUrl.test.js
+PASS tests/unit/omniboxResolve.test.js
+PASS tests/unit/multiSearch.test.js
+...
 
-Test Suites: 6 passed, 6 total
-Tests:       ~50 passed
+Test Suites: 11 passed, 11 total
 ```
 
 ---

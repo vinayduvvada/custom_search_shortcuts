@@ -71,4 +71,32 @@ describe('scoreMatch', () => {
       expect(substring).toBeGreaterThan(initials);
     });
   });
+
+  describe('alias matching', () => {
+    test('returns 500 for an exact alias match', () => {
+      expect(scoreMatch('github', 'gh', false, 'gh')).toBe(500);
+    });
+
+    test('alias exact match beats name exact match', () => {
+      const aliasExact = scoreMatch('go', 'go', false, 'go');
+      const nameExact  = scoreMatch('go', 'go', false);
+      expect(aliasExact).toBeGreaterThan(nameExact);
+    });
+
+    test('returns 120 when alias starts with prefix', () => {
+      expect(scoreMatch('some name', 'git', false, 'github')).toBe(120);
+    });
+
+    test('returns 70 when alias contains prefix as substring', () => {
+      expect(scoreMatch('some name', 'hub', false, 'github')).toBe(70);
+    });
+
+    test('returns -1 when neither name nor alias matches', () => {
+      expect(scoreMatch('github', 'xyz', false, 'gh')).toBe(-1);
+    });
+
+    test('adds favorite bonus to alias exact match', () => {
+      expect(scoreMatch('github', 'gh', true, 'gh')).toBe(1500);
+    });
+  });
 });

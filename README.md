@@ -12,6 +12,7 @@ A Chrome extension that adds customizable search shortcuts to your right-click c
 - **Custom Search Engines**: Add unlimited custom search URLs to your context menu
 - **Environment Variables**: Define variables with different values for dev, test, and prod environments
 - **Dynamic URL Templates**: Use `{{variable}}` syntax to create flexible search URLs
+- **Advanced Placeholders**: `%S` inserts the raw (unencoded) selection; `{{$url}}`, `{{$domain}}`, and `{{$title}}` insert details of the current page (see [Advanced Placeholders](#advanced-placeholders))
 - **Right-Click Integration**: Seamlessly integrated into Chrome's context menu
 - **Import/Export**: Backup and share your entire configuration. Export all shortcuts or just a selection.
 - **Manifest V3**: Built with the latest Chrome extension standards
@@ -19,6 +20,7 @@ A Chrome extension that adds customizable search shortcuts to your right-click c
 ### Organization
 - **Search Categories**: Group shortcuts into categories (e.g., "Work", "Dev Tools", "Social") that appear as nested submenus in the context menu
 - **Emoji Category Icons**: Assign emoji icons to categories — displayed in the context menu, popup, and options page for visual distinction
+- **Multi-Search (Search All)**: Every category with 2+ shortcuts gets a `🔎 Search all (N)` entry at the top of its context-menu submenu — opens the selection in every shortcut of that category at once (first tab focused, rest in background, capped at 10 tabs)
 - **Drag & Drop Reordering**: Reorder URLs, categories, and environments by dragging
 - **Customizable Context Menu**: Reorder the main sections (Favorites, Presets, Custom URLs, Categories) to your liking.
 - **Preset Layouts**: Display presets as a flat list or grouped by category (Developer, AI, etc.).
@@ -43,9 +45,12 @@ A Chrome extension that adds customizable search shortcuts to your right-click c
 - **Address Bar Integration**: Type `cs` in Chrome's address bar, press `Tab`, then type a shortcut name followed by your query
 - **Auto-Suggestions**: Matching search URLs appear as suggestions as you type
 - **Smart Matching**: Advanced ranking scores matches by exact fit, prefix, word start, and initials for highly relevant suggestions.
-- **Rich Suggestions**: Suggestions are formatted to show the shortcut name, domain, category, and favorite status.
+- **Alias Matching**: Assign a short alias (e.g. `gh`) to any shortcut. Typing the alias in the omnibox ranks it above name matches for instant access.
+- **Rich Suggestions**: Suggestions show the shortcut name, alias (`~gh`), domain, category, and favorite status.
+- **Environment Targeting**: Append `@env` to a shortcut name or alias to pick an environment, e.g. `cs api@prod auth`. Environment names match case-insensitively, exact name first, then prefix (`@stag` → `Staging`). Names that contain `@` still work as normal.
+- **Longest-Name Matching**: Multi-word names are matched longest-first, so `cs google maps coffee` uses "Google Maps" instead of "Google"
 - **Fallback Search**: If no shortcut name matches, the entire input is used as a search query with the first available URL
-- **Example**: `cs google hello world` → searches Google for "hello world"
+- **Example**: `cs gh react hooks` → searches GitHub for "react hooks" via alias
 
 ### Productivity
 - **Duplicate Shortcuts**: Clone an existing shortcut — pre-fills the form with the URL data for review before saving
@@ -55,6 +60,7 @@ A Chrome extension that adds customizable search shortcuts to your right-click c
 - **Query Bar**: Activate a query bar (`Alt+Q`) to test searches without leaving the popup.
 - **Copy URL**: Copy the final search URL to your clipboard for any shortcut.
 - **Usage Stats**: See how many times you've used each shortcut with a handy counter badge.
+- **Search History**: Hover over any shortcut in the popup to reveal your last 5 queries for that shortcut. Click one to instantly re-run the search.
 - **New Tab Positioning**: Open shortcut links right next to your current tab (configurable).
 - **Smart URL Suggestions**: When you paste a URL from a search results page, the extension automatically suggests the correct search template (`%s`).
 - **Bulk Actions**: Select multiple shortcuts to delete, export, or move to a different category all at once.
@@ -205,6 +211,20 @@ Perfect for developers who need to search across different environments (dev, st
    - Right-click → **Custom Search** → **API Docs** → Choose environment (Dev/Test/Prod)
    - Opens the correct environment's documentation
 
+### Advanced Placeholders
+
+| Placeholder | Replaced with | Example |
+|---|---|---|
+| `%s` | Selected text / query, URL-encoded | `https://google.com/search?q=%s` |
+| `%S` | Selected text / query, **raw** (not encoded) — useful for paths | `https://github.com/%S` → select `facebook/react` |
+| `{{$url}}` | Current page URL, URL-encoded | `https://web.archive.org/web/*/{{$url}}` |
+| `{{$domain}}` | Current page hostname | `https://google.com/search?q=%s+site:{{$domain}}` |
+| `{{$title}}` | Current page title, URL-encoded | `https://google.com/search?q={{$title}}` |
+
+- Built-in `{{$...}}` placeholders do **not** trigger the environment submenu. Only user `{{variables}}` do.
+- They work in every entry point: context menu, Search All, keyboard shortcuts, omnibox, and popup (open and copy).
+- In the omnibox, "current page" means the active tab when you press Enter.
+
 ## 🛠️ Development
 
 ### Project Structure
@@ -212,17 +232,23 @@ Perfect for developers who need to search across different environments (dev, st
 ```
 custom-search-shortcuts/
 ├── manifest.json          # Extension configuration (permissions, omnibox keyword, content scripts)
-├── background.js          # Service worker (context menu, keyboard shortcut handler, omnibox handler)
+├── background.js          # Service worker (context menu, keyboard shortcut handler, omnibox handler, usage tracking)
 ├── content_script.js      # Content script (listens for keyboard shortcuts on all pages)
 ├── popup.html            # Extension popup UI
-├── popup.js              # Popup functionality + theme cycle
+├── popup.js              # Popup functionality, search history dropdown, theme cycle
 ├── options.html          # Options page UI (tabs: URLs, Variables, Categories, Environments, Trash, Settings)
-├── options.js            # Options page logic (CRUD, drag-reorder, settings, trash, inline shortcut recorder)
+├── options.js            # Options page logic (CRUD, alias field, drag-reorder, settings, trash, inline shortcut recorder)
 ├── theme.js              # Shared theme manager (light/dark/system)
+├── url_builder.js        # Shared URL builder (%s, %S, {{$url}}, {{$domain}}, {{$title}}) used by background, popup, options
 ├── icons/                # Extension icons
 │   ├── icon16.png
 │   ├── icon48.png
 │   └── icon128.png
+├── tests/
+│   ├── unit/             # Jest unit tests (scoreMatch, substituteEnvVars, escapeOmni, getDomainForOmni,
+│   │                     #   eventToShortcutString, recordUsage logic, aliasScoring, popupHelpers,
+│   │                     #   buildSearchUrl, omniboxResolve, multiSearch)
+│   └── integration/      # Playwright integration tests (contextMenu, omnibox, popup, storage, usageTracking, multiSearch)
 ├── LICENSE               # MIT License
 └── README.md             # This file
 ```
@@ -230,10 +256,11 @@ custom-search-shortcuts/
 ### Key Files
 
 - **manifest.json**: Extension metadata, permissions, omnibox keyword (`cs`), and content script declaration
-- **background.js**: Handles context menu creation, category submenus, separators, environment submenus, click events, keyboard shortcut messages from content script, and omnibox input/suggestions
+- **background.js**: Handles context menu creation, category submenus, separators, environment submenus, click events, keyboard shortcut messages from content script, omnibox input/suggestions, and usage tracking (`recordUsage` with per-shortcut `recentQueries`)
 - **content_script.js**: Injected on all pages — listens for user-defined keyboard shortcuts, captures selected text, and messages the background service worker
-- **options.js**: Manages URLs, variables, environments, categories, trash, and settings — includes drag-and-drop reordering, emoji picker, undo-able delete, and inline keyboard shortcut recorder
-- **popup.js**: Popup with category-grouped shortcut list, search filter, theme cycle button
+- **options.js**: Manages URLs (including alias field), variables, environments, categories, trash, and settings — includes drag-and-drop reordering, emoji picker, undo-able delete, and inline keyboard shortcut recorder
+- **popup.js**: Popup with category-grouped shortcut list, search filter, recent-queries hover dropdown, theme cycle button
+- **url_builder.js**: Shared, dependency-free helpers (`buildSearchUrl`, `hasUserVariables`, `hasSearchPlaceholder`, `getPageDomain`). Loaded via `importScripts` in the service worker, via `<script>` in popup/options, and via `require` in Jest
 - **theme.js**: Shared theme engine — reads/writes `theme` setting, applies `data-theme` attribute, listens for `prefers-color-scheme` changes and cross-page sync
 
 ### Permissions
@@ -307,6 +334,7 @@ Prod:    https://yourdomain.com/
       "id": "custom-search-1234567890",
       "name": "Google",
       "url": "https://www.google.com/search?q=%s",
+      "alias": "g",
       "category": "cat-1234567890"
     }
   ],
@@ -457,10 +485,29 @@ The Settings tab (gear icon, rightmost tab) provides centralized configuration:
 | **New Tab Position** | Next to current tab / End of tab bar | Next to current |
 | **Default Category** | Auto-select category when adding new URLs | None |
 | **Assigned Keyboard Shortcuts** | View and remove all keyboard shortcut assignments | — |
-| **Omnibox Search** | Reference guide for using `cs` keyword in the address bar | — |
+| **Omnibox Search** | Reference guide for using `cs` keyword in the address bar (supports `name@env`) | — |
+| **Search History** | Last 5 queries per shortcut — visible on hover in the popup | — |
 
 
 ## 📊 Version History
+
+### v9.0.0
+- **Multi-Search (Search All)**: `🔎 Search all (N)` entry in each category submenu with 2+ shortcuts. Opens the selection across every shortcut in the category (max 10 tabs, in order, first tab focused). Usage is recorded for each one.
+- **Advanced Placeholders**: `%S` (raw query), `{{$url}}`, `{{$domain}}`, `{{$title}}` (current page context). Supported in the context menu, keyboard shortcuts, omnibox, popup open/copy, and the options "Test URL" button.
+- **Omnibox Environment Targeting**: `cs <name|alias>@<env> <query>` (e.g. `cs api@prod auth`) resolves `{{variables}}` with that environment. Suggestions show the selected environment.
+- **Shared URL builder** (`url_builder.js`): one implementation for all entry points, replacing the duplicated `replaceAll('%s', …)` calls.
+- Bug fixes:
+  - Omnibox full-name matching now picks the longest name first ("Google Maps" no longer resolves to "Google").
+  - Context menu clicks no longer throw when Chrome doesn't supply a `tab` (e.g. in some viewer pages), or when `selectionText` is missing.
+  - `manifest.json` version now matches the release notes (was `7.1.0.0` while v8.0.0 was documented).
+- Tests: new Jest suites `buildSearchUrl`, `omniboxResolve`, and `multiSearch`, plus a new Playwright suite `multiSearch`.
+
+### v8.0.0
+- **Search History / Recent Queries**: Hover over any shortcut in the popup to see your last 5 searches for that shortcut. Click any entry to instantly re-run it.
+- **Omnibox Aliases**: Assign a short alias to any shortcut (e.g. `gh` for GitHub). Typing the alias in the omnibox (`cs gh react hooks`) routes directly to that shortcut at the highest match priority.
+- Alias badges displayed in the options page URL list and in omnibox suggestions (`~gh`).
+- Queries are now recorded alongside usage stats for all entry points: popup clicks, context menu, keyboard shortcuts, and omnibox.
+- Bug fixes: `_usageQueues` memory leak resolved; popup clicks now correctly contribute to usage stats; environment variable storage mutations fixed.
 
 ### v7.0.0
 - Enhancements and bug fixes

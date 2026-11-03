@@ -12,6 +12,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let currentSortMode = 'default';
   let currentQuery = '';
+  let activePageContext = { url: '', title: '' };
+  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+    if (tabs && tabs[0]) activePageContext = { url: tabs[0].url || '', title: tabs[0].title || '' };
+  });
 
   function getIconColor(name) {
     let hash = 0;
@@ -45,7 +49,25 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  function openShortcut(item, resolvedUrl, queryText) {
+    chrome.storage.sync.get({ settings: {} }, (sData) => {
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        const pageContext = tabs[0] ? { url: tabs[0].url || '', title: tabs[0].title || '' } : activePageContext;
+        const finalUrl = buildSearchUrl(resolvedUrl, queryText || '', pageContext);
+        const tabOpts = { url: finalUrl };
+        if ((sData.settings.tabPosition || 'next') === 'next' && tabs[0]) {
+          tabOpts.index = tabs[0].index + 1;
+        }
+        chrome.tabs.create(tabOpts);
+        chrome.runtime.sendMessage({ type: 'RECORD_USAGE', urlId: item.id, query: queryText || '' });
+      });
+    });
+  }
+
   function createShortcutButton(item, variables, isFavorite, usageEntry) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'shortcut-item-wrapper';
+
     const btn = document.createElement('button');
     btn.className = 'shortcut-item';
     const resolvedUrl = resolveUrlWithDefaults(item.url, variables);
@@ -80,7 +102,7 @@ document.addEventListener('DOMContentLoaded', () => {
       e.stopPropagation();
       const copyBtn = e.currentTarget;
       const query = currentQuery.trim();
-      const finalUrl = resolvedUrl.replaceAll('%s', query ? encodeURIComponent(query) : '');
+      const finalUrl = buildSearchUrl(resolvedUrl, query, activePageContext);
       navigator.clipboard.writeText(finalUrl).then(() => {
         copyBtn.classList.add('copied');
         copyBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
@@ -93,19 +115,38 @@ document.addEventListener('DOMContentLoaded', () => {
 
     btn.addEventListener('click', (e) => {
       if (e.target.closest('.copy-btn') || e.target.closest('.fav-star')) return;
-      const query = currentQuery.trim();
-      const finalUrl = resolvedUrl.replaceAll('%s', query ? encodeURIComponent(query) : '');
-      chrome.storage.sync.get({ settings: {} }, (sData) => {
-        chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-          const tabOpts = { url: finalUrl };
-          if ((sData.settings.tabPosition || 'next') === 'next' && tabs[0]) {
-            tabOpts.index = tabs[0].index + 1;
-          }
-          chrome.tabs.create(tabOpts);
-        });
-      });
+      openShortcut(item, resolvedUrl, currentQuery.trim());
     });
-    return btn;
+
+    wrapper.appendChild(btn);
+
+    // --- Recent Queries Dropdown ---
+    const recentQueries = (usageEntry && usageEntry.recentQueries) || [];
+    if (recentQueries.length > 0) {
+      const dropdown = document.createElement('div');
+      dropdown.className = 'recent-queries-dropdown';
+      const header = document.createElement('div');
+      header.className = 'recent-queries-header';
+      header.textContent = 'Recent searches';
+      dropdown.appendChild(header);
+      recentQueries.forEach(q => {
+        const row = document.createElement('button');
+        row.className = 'recent-query-item';
+        row.innerHTML = `
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          <span class="recent-query-text">${q}</span>
+        `;
+        row.title = `Search: ${q}`;
+        row.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openShortcut(item, resolvedUrl, q);
+        });
+        dropdown.appendChild(row);
+      });
+      wrapper.appendChild(dropdown);
+    }
+
+    return wrapper;
   }
 
   function appendSectionHeader(text) {

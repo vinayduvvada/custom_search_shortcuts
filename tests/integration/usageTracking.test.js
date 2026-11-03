@@ -103,4 +103,67 @@ test.describe('Usage Tracking — recordUsage', () => {
 
     expect(data.usage_u3.lastUsed).toBeGreaterThanOrEqual(before);
   });
+
+  test('stores a query string in recentQueries on first call', async () => {
+    const data = await serviceWorker.evaluate(() => {
+      return new Promise(resolve => {
+        recordUsage('uQ1', 'react hooks');
+        setTimeout(() => {
+          chrome.storage.local.get({ usage_uQ1: { lastUsed: 0, useCount: 0, recentQueries: [] } }, resolve);
+        }, 200);
+      });
+    });
+
+    expect(data.usage_uQ1.recentQueries).toEqual(['react hooks']);
+  });
+
+  test('deduplicates repeated query — moves it to the top without adding a second entry', async () => {
+    const data = await serviceWorker.evaluate(() => {
+      return new Promise(resolve => {
+        recordUsage('uQ2', 'closures');
+        recordUsage('uQ2', 'async await');
+        recordUsage('uQ2', 'closures');
+        setTimeout(() => {
+          chrome.storage.local.get({ usage_uQ2: { lastUsed: 0, useCount: 0, recentQueries: [] } }, resolve);
+        }, 500);
+      });
+    });
+
+    expect(data.usage_uQ2.recentQueries[0]).toBe('closures');
+    expect(data.usage_uQ2.recentQueries.filter(q => q === 'closures')).toHaveLength(1);
+  });
+
+  test('caps recentQueries at 5 entries', async () => {
+    const data = await serviceWorker.evaluate(() => {
+      return new Promise(resolve => {
+        recordUsage('uQ3', 'q1');
+        recordUsage('uQ3', 'q2');
+        recordUsage('uQ3', 'q3');
+        recordUsage('uQ3', 'q4');
+        recordUsage('uQ3', 'q5');
+        recordUsage('uQ3', 'q6');
+        setTimeout(() => {
+          chrome.storage.local.get({ usage_uQ3: { lastUsed: 0, useCount: 0, recentQueries: [] } }, resolve);
+        }, 800);
+      });
+    });
+
+    expect(data.usage_uQ3.recentQueries).toHaveLength(5);
+    expect(data.usage_uQ3.recentQueries[0]).toBe('q6');
+    expect(data.usage_uQ3.recentQueries).not.toContain('q1');
+  });
+
+  test('does not add empty-string query to recentQueries', async () => {
+    const data = await serviceWorker.evaluate(() => {
+      return new Promise(resolve => {
+        recordUsage('uQ4', '');
+        setTimeout(() => {
+          chrome.storage.local.get({ usage_uQ4: { lastUsed: 0, useCount: 0, recentQueries: [] } }, resolve);
+        }, 200);
+      });
+    });
+
+    expect(data.usage_uQ4.recentQueries).toHaveLength(0);
+    expect(data.usage_uQ4.useCount).toBe(1);
+  });
 });
