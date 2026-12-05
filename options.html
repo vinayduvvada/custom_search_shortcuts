@@ -819,10 +819,9 @@
     }
 
     /* --- URL Search Hint --- */
+        /* Block layout: the old flex row squeezed the suggested URL into a narrow column, so long templates wrapped one word-fragment per line. The URL now gets its own full-width line under the label + buttons. */
     .url-search-hint {
       display: none;
-      align-items: center;
-      gap: 8px;
       margin-top: 6px;
       padding: 7px 10px;
       background: var(--info-bg);
@@ -830,15 +829,15 @@
       border-radius: var(--radius);
       font-size: 12px;
       color: var(--info);
-      flex-wrap: wrap;
     }
 
     .url-search-hint code {
+      display: block;
+      margin-top: 6px;
       font-family: 'SF Mono', 'Fira Code', monospace;
       font-size: 11px;
       word-break: break-all;
-      flex: 1;
-      min-width: 0;
+      overflow-wrap: anywhere;
     }
 
     .url-search-hint-use {
@@ -1628,6 +1627,7 @@
 
     .preset-section-header:first-child { padding-top: 0; }
 
+    /* --- Starter Packs --- */
     .starter-pack-section {
       margin-bottom: 20px;
     }

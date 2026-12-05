@@ -142,7 +142,7 @@ function inferSearchTemplate(pageUrl) {
     }
   }
 
-  // Generic fallback (v9.0 behaviour, kept): any other non-empty query param
+  // Generic fallback (kept): any other non-empty query param
   // whose value looks like a search term is treated as the search param.
   // Params that are clearly not a search (language, page, sort, ...) are skipped.
   const NON_SEARCH_PARAMS = new Set([

@@ -15,7 +15,9 @@ document.addEventListener('DOMContentLoaded', () => {
   if (prefillName) nameInput.value = prefillName;
   if (prefillUrl) {
     urlInput.value = prefillUrl;
-    // Add current url prefill the clean inferred template + site name instead of the raw URL and tab title
+    // Smart "Add this site": if the pasted tab URL is a search-results
+    // page, prefill the clean inferred template + site name instead of the
+    // raw URL and tab title. Inference returning null leaves the prefill as-is.
     if (!prefillUrl.includes('%s') && typeof inferSearchTemplate === 'function') {
       try {
         const inferred = inferSearchTemplate(prefillUrl);
@@ -27,6 +29,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  // --- Smart URL Suggestion ---
+  // The query-param priority list and template inference now live in
+  // url_builder.js (inferSearchTemplate); this delegates to it so the popup,
+  // the options prefill and the hint bar all infer the same template.
   const urlSearchHint = document.getElementById('url-search-hint');
   const urlSearchHintText = document.getElementById('url-search-hint-text');
   const urlSearchHintUse = document.getElementById('url-search-hint-use');
@@ -47,7 +53,9 @@ document.addEventListener('DOMContentLoaded', () => {
   function showUrlHint(suggested) {
     currentHintUrl = suggested;
     urlSearchHintText.textContent = suggested;
-    urlSearchHint.style.display = 'flex';
+    // Block layout: the hint URL gets its own full-width line, so it can
+    // never be squeezed into a narrow flex column.
+    urlSearchHint.style.display = 'block';
   }
 
   function hideUrlHint() {
@@ -1535,8 +1543,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // --- Starter Packs ---
   // Curated one-click bundles of presets, rendered above the preset filters.
-  // it can use PRESET_CATALOG, loadPresets and updateBadgeCounts.
+  // Lives inside this closure so it can use PRESET_CATALOG, loadPresets and
+  // updateBadgeCounts; the STARTER_PACKS helpers come from starter_packs.js.
   const starterPackGrid = document.getElementById('starter-pack-grid');
 
   function renderStarterPacks() {
