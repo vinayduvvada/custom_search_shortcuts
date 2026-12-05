@@ -1628,6 +1628,115 @@
 
     .preset-section-header:first-child { padding-top: 0; }
 
+    .starter-pack-section {
+      margin-bottom: 20px;
+    }
+
+    .starter-pack-section h3 {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      margin: 0 0 4px;
+    }
+
+    .starter-pack-section p {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin: 0 0 12px;
+    }
+
+    .starter-pack-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px;
+    }
+
+    .starter-pack-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      transition: all 0.15s;
+    }
+
+    .starter-pack-card:hover {
+      border-color: var(--primary);
+      box-shadow: 0 2px 8px rgba(79, 70, 229, 0.08);
+    }
+
+    .starter-pack-card.starter-pack-added {
+      border-color: var(--success);
+      background: var(--success-bg);
+    }
+
+    .starter-pack-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: var(--radius);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+      background: var(--surface-alt);
+    }
+
+    .starter-pack-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .starter-pack-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .starter-pack-blurb {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .starter-pack-count {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-top: 4px;
+    }
+
+    .starter-pack-actions {
+      flex-shrink: 0;
+    }
+
+    .starter-pack-add-btn {
+      padding: 6px 14px;
+      border: 1px solid var(--primary);
+      border-radius: var(--radius);
+      background: var(--primary-light);
+      color: var(--primary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      font-family: inherit;
+      white-space: nowrap;
+    }
+
+    .starter-pack-add-btn:hover:not(:disabled) {
+      background: var(--primary);
+      color: white;
+    }
+
+    .starter-pack-add-btn:disabled {
+      border-color: var(--success);
+      background: var(--success-bg);
+      color: var(--success);
+      cursor: default;
+    }
+
     /* --- Bulk Actions --- */
     .bulk-bar {
       display: none;
@@ -1997,6 +2106,11 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
             <span>Browse popular search engines below and click <strong>Add</strong> to instantly add them to your Search URLs. Already added presets are marked with a checkmark.</span>
           </div>
+          <div class="starter-pack-section" id="starter-pack-section">
+            <h3>Starter packs</h3>
+            <p>New here? Add a whole set of useful searches in one click. Only the ones you do not have yet are added.</p>
+            <div class="starter-pack-grid" id="starter-pack-grid"></div>
+          </div>
           <div class="preset-category-filters" id="preset-category-filters"></div>
           <div class="preset-grid" id="preset-grid"></div>
           <div id="preset-no-results" class="empty-list hidden">
@@ -2364,6 +2478,7 @@
 
   <script src="theme.js"></script>
   <script src="url_builder.js"></script>
+  <script src="starter_packs.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

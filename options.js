@@ -13,10 +13,20 @@ document.addEventListener('DOMContentLoaded', () => {
   const prefillName = urlParams.get('prefillName');
   const prefillUrl = urlParams.get('prefillUrl');
   if (prefillName) nameInput.value = prefillName;
-  if (prefillUrl) urlInput.value = prefillUrl;
+  if (prefillUrl) {
+    urlInput.value = prefillUrl;
+    // Add current url prefill the clean inferred template + site name instead of the raw URL and tab title
+    if (!prefillUrl.includes('%s') && typeof inferSearchTemplate === 'function') {
+      try {
+        const inferred = inferSearchTemplate(prefillUrl);
+        if (inferred) {
+          urlInput.value = inferred.template;
+          nameInput.value = inferred.name;
+        }
+      } catch (_) {}
+    }
+  }
 
-  // --- Smart URL Suggestion ---
-  const SEARCH_PARAM_NAMES = ['q', 'query', 'search', 's', 'text', 'keyword', 'k', 'p', 'term', 'wd', 'w', 'searchTerm', 'searchQuery'];
   const urlSearchHint = document.getElementById('url-search-hint');
   const urlSearchHintText = document.getElementById('url-search-hint-text');
   const urlSearchHintUse = document.getElementById('url-search-hint-use');
@@ -25,26 +35,13 @@ document.addEventListener('DOMContentLoaded', () => {
   let hintDismissed = false;
 
   function buildSearchSuggestion(rawUrl) {
+    if (typeof inferSearchTemplate !== 'function') return null;
     try {
-      const parsed = new URL(rawUrl);
-      if (!['http:', 'https:'].includes(parsed.protocol)) return null;
-      const params = parsed.searchParams;
-      for (const name of SEARCH_PARAM_NAMES) {
-        if (params.has(name) && params.get(name) !== '') {
-          const suggested = new URL(rawUrl);
-          suggested.searchParams.set(name, '%s');
-          return suggested.toString();
-        }
-      }
-      for (const [key, value] of params.entries()) {
-        if (value.length > 1 && /^[a-z0-9 _+%-]+$/i.test(value)) {
-          const suggested = new URL(rawUrl);
-          suggested.searchParams.set(key, '%s');
-          return suggested.toString();
-        }
-      }
-    } catch (_) {}
-    return null;
+      const inferred = inferSearchTemplate(rawUrl);
+      return inferred ? inferred.template : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   function showUrlHint(suggested) {
@@ -1538,6 +1535,64 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Curated one-click bundles of presets, rendered above the preset filters.
+  // it can use PRESET_CATALOG, loadPresets and updateBadgeCounts.
+  const starterPackGrid = document.getElementById('starter-pack-grid');
+
+  function renderStarterPacks() {
+    if (!starterPackGrid) return;
+    if (typeof STARTER_PACKS === 'undefined' || typeof getPackPresets !== 'function') return;
+    chrome.storage.sync.get({ urls: [] }, (data) => {
+      const existingUrls = new Set(data.urls.map(u => u.url));
+      starterPackGrid.innerHTML = '';
+      STARTER_PACKS.forEach(pack => {
+        const presets = getPackPresets(pack.id, PRESET_CATALOG);
+        if (presets.length === 0) return;
+        const addedCount = presets.filter(p => existingUrls.has(p.url)).length;
+        const allAdded = addedCount === presets.length;
+        const card = document.createElement('div');
+        card.className = 'starter-pack-card' + (allAdded ? ' starter-pack-added' : '');
+        card.innerHTML = `
+          <div class="starter-pack-icon">${pack.icon}</div>
+          <div class="starter-pack-info">
+            <div class="starter-pack-name">${pack.name}</div>
+            <div class="starter-pack-blurb">${pack.blurb}</div>
+            <div class="starter-pack-count">${presets.length} searches${addedCount > 0 ? ` · ${addedCount} added` : ''}</div>
+          </div>
+          <div class="starter-pack-actions">
+            <button class="starter-pack-add-btn" data-pack-id="${pack.id}" ${allAdded ? 'disabled' : ''}>
+              ${allAdded ? 'Added ✓' : addedCount > 0 ? `${addedCount} of ${presets.length} added` : 'Add pack'}
+            </button>
+          </div>
+        `;
+        starterPackGrid.appendChild(card);
+      });
+    });
+  }
+
+  if (starterPackGrid) {
+    starterPackGrid.addEventListener('click', (e) => {
+      const btn = e.target.closest('.starter-pack-add-btn');
+      if (!btn || btn.disabled) return;
+      const packId = btn.dataset.packId;
+      if (typeof buildPackItems !== 'function') return;
+      chrome.storage.sync.get({ urls: [] }, (data) => {
+        const { items, skipped } = buildPackItems(packId, PRESET_CATALOG, data.urls);
+        if (items.length === 0) { renderStarterPacks(); return; }
+        const base = Date.now();
+        const newItems = items.map((item, i) => ({ ...item, id: `custom-search-${base}-${i}` }));
+        chrome.storage.sync.set({ urls: [...data.urls, ...newItems] }, () => {
+          loadPresets();
+          loadUrls();
+          updateBadgeCounts();
+          renderStarterPacks();
+          const pack = typeof getStarterPack === 'function' ? getStarterPack(packId) : null;
+          showToast(`"${pack ? pack.name : 'Starter pack'}" added (${newItems.length} searches${skipped.length ? `, ${skipped.length} already added` : ''})`);
+        });
+      });
+    });
+  }
+
   function loadPresets() {
     chrome.storage.sync.get({ urls: [] }, (data) => {
       const existingUrls = new Set(data.urls.map(u => u.url));
@@ -1604,6 +1659,8 @@ document.addEventListener('DOMContentLoaded', () => {
           presetGrid.appendChild(card);
         });
       });
+      // Keep starter-pack button states in sync when presets are added/removed.
+      renderStarterPacks();
     });
   }
 
@@ -1646,6 +1703,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   renderPresetFilters();
+  renderStarterPacks();
 
   // --- Drag and Drop Reordering ---
   enableDragReorder(

@@ -491,6 +491,10 @@ The Settings tab (gear icon, rightmost tab) provides centralized configuration:
 
 ## 📊 Version History
 
+### v9.1
+- **Starter Packs (onboarding)**: The Presets tab now shows a "Starter packs" section above the preset filters: 4 cards with an icon, name, blurb, "N searches", and a button.
+- **Smart Add this site**: Popup "Add current URL" if the current tab is a search-results page; the options page opens prefilled with the clean template and the inferred site name instead of the raw URL and tab title.
+
 ### v9.0.0
 - **Multi-Search (Search All)**: `🔎 Search all (N)` entry in each category submenu with 2+ shortcuts. Opens the selection across every shortcut in the category (max 10 tabs, in order, first tab focused). Usage is recorded for each one.
 - **Advanced Placeholders**: `%S` (raw query), `{{$url}}`, `{{$domain}}`, `{{$title}}` (current page context). Supported in the context menu, keyboard shortcuts, omnibox, popup open/copy, and the options "Test URL" button.

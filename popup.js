@@ -402,9 +402,22 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!tabs[0]) return;
       const tabUrl = tabs[0].url;
       const tabTitle = tabs[0].title || 'New Search';
+
+      let prefillName = tabTitle;
+      let prefillUrl = tabUrl;
+      if (typeof inferSearchTemplate === 'function') {
+        try {
+          const inferred = inferSearchTemplate(tabUrl);
+          if (inferred) {
+            prefillUrl = inferred.template;
+            prefillName = inferred.name;
+          }
+        } catch (_) {}
+      }
+
       const targetUrl = chrome.runtime.getURL('options.html') +
-        '?prefillName=' + encodeURIComponent(tabTitle) +
-        '&prefillUrl=' + encodeURIComponent(tabUrl);
+        '?prefillName=' + encodeURIComponent(prefillName) +
+        '&prefillUrl=' + encodeURIComponent(prefillUrl);
       const optionsBase = chrome.runtime.getURL('options.html');
       chrome.tabs.query({}, (allTabs) => {
         const existingTab = allTabs.find(t => t.url && t.url.startsWith(optionsBase));
