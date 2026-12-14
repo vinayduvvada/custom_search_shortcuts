@@ -423,30 +423,43 @@ if (typeof chrome !== 'undefined') {
   });
 }
 
-// --- Keyboard Shortcut Handler ---
+// --- Keyboard Shortcut and Palette Handler ---
+// Resolves a shortcut URL in the chosen environment (default variable values when none) and opens it next to the current tab when the setting says so.
+function openShortcutSearch(urlId, query, senderTab, envId) {
+  chrome.storage.sync.get({ urls: [], variables: [], environments: [], settings: {} }, (data) => {
+    const urlItem = data.urls.find(item => item.id === urlId);
+    if (!urlItem) return;
+    const resolvedUrl = substituteEnvVars(urlItem.url, envId || 'NO_ENV', data.variables, data.environments);
+    const finalUrl = buildSearchUrl(resolvedUrl, query, getPageContext(senderTab));
+    const tabOpts = { url: finalUrl };
+    if (senderTab && (data.settings.tabPosition || 'next') === 'next') {
+      tabOpts.index = senderTab.index + 1;
+    }
+    chrome.tabs.create(tabOpts);
+    recordUsage(urlId, query);
+  });
+}
+
 if (typeof chrome !== 'undefined') chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'RECORD_USAGE') {
     recordUsage(message.urlId, message.query);
     return;
   }
-  if (message.type !== 'KEYBOARD_SHORTCUT_SEARCH') return;
-
-  const { urlId, selectedText } = message;
-  chrome.storage.sync.get({ urls: [], variables: [], environments: [], settings: {} }, (data) => {
-    const urlItem = data.urls.find(item => item.id === urlId);
-    if (!urlItem) return;
-
-    // For keyboard shortcuts, use the default variable values (no environment)
-    const resolvedUrl = substituteEnvVars(urlItem.url, 'NO_ENV', data.variables, data.environments);
-    const finalUrl = buildSearchUrl(resolvedUrl, selectedText, getPageContext(sender.tab));
-
-    const tabOpts = { url: finalUrl };
-    if (sender.tab && (data.settings.tabPosition || 'next') === 'next') {
-      tabOpts.index = sender.tab.index + 1;
-    }
-    chrome.tabs.create(tabOpts);
-    recordUsage(urlId, selectedText);
-  });
+  if (message.type === 'KEYBOARD_SHORTCUT_SEARCH') {
+    openShortcutSearch(message.urlId, message.selectedText, sender.tab);
+    return;
+  }
+  if (message.type === 'PALETTE_SEARCH') {
+    openShortcutSearch(message.urlId, message.query, sender.tab, message.envId);
+    return;
+  }
+  if (message.type === 'PALETTE_OPEN_OPTIONS') {
+    const params = new URLSearchParams();
+    if (message.prefillName) params.set('prefillName', message.prefillName);
+    if (message.prefillUrl) params.set('prefillUrl', message.prefillUrl);
+    const query = params.toString();
+    chrome.tabs.create({ url: chrome.runtime.getURL('options.html') + (query ? '?' + query : '') });
+  }
 });
 
 // --- Omnibox Handler (keyword: cs) ---

@@ -166,9 +166,9 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderShortcuts(urls, variables, categories, filter, favorites, usageMap) {
     shortcutsList.innerHTML = '';
     const favSet = new Set(favorites || []);
-    const filtered = filter
-      ? urls.filter(u => u.name.toLowerCase().includes(filter) || u.url.toLowerCase().includes(filter))
-      : urls;
+    const categoryMap = {};
+    categories.forEach(c => { categoryMap[c.id] = c.name; });
+    const filtered = filter ? searchShortcuts(urls, filter, categoryMap) : urls;
 
     if (filtered.length === 0 && urls.length === 0) {
       shortcutsList.style.display = 'none';
@@ -234,9 +234,6 @@ document.addEventListener('DOMContentLoaded', () => {
       nonFavItems.forEach(item => shortcutsList.appendChild(createShortcutButton(item, variables, false, usageMap[item.id])));
       return;
     }
-
-    const categoryMap = {};
-    categories.forEach(c => { categoryMap[c.id] = c.name; });
 
     const uncategorized = nonFavItems.filter(u => !u.category || !categoryMap[u.category]);
     const grouped = {};

@@ -1139,6 +1139,13 @@
       color: var(--text);
     }
 
+    .palette-notes-title {
+      margin: 16px 0 4px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
     /* --- Utility --- */
     .hidden { display: none !important; }
     input[type="file"] { display: none; }
@@ -2448,6 +2455,35 @@
             <span class="omnibox-text">stackoverflow promise chaining</span>
             <span style="color:var(--text-muted);margin-left:auto;font-size:11px;">→ Searches Stack Overflow for "promise chaining"</span>
           </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-header">
+          <h2>Command Palette</h2>
+        </div>
+        <div class="card-body">
+          <div class="info-tip">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+            <span>Press <code>Ctrl+Shift+P</code> (<code>Cmd+Shift+P</code> on Mac) on any web page to open the Command Palette. Type to search your shortcuts by name, alias, or category, then press <code>Enter</code> to run one. It does not open on <code>chrome://</code> pages or the new tab page, Chrome blocks extensions there.</span>
+          </div>
+          <div class="omnibox-demo">
+            <span class="omnibox-keyword">Ctrl+Shift+P</span>
+            <span class="omnibox-text">github</span>
+            <span style="color:var(--text-muted);margin-left:auto;font-size:11px;">→ Pick GitHub, type a query, Enter searches</span>
+          </div>
+          <div class="omnibox-demo" style="margin-top:6px">
+            <span class="omnibox-keyword">Select text</span>
+            <span class="omnibox-text">Ctrl+Shift+P, then Enter</span>
+            <span style="color:var(--text-muted);margin-left:auto;font-size:11px;">→ Searches the selected text right away</span>
+          </div>
+          <p class="palette-notes-title">Good to know</p>
+          <ul class="tutorial-tip-list" style="margin-bottom:0">
+            <li>With an empty search, suggestions follow your <strong>Default Sort in Popup</strong> setting (default, recent, or most used), so the right shortcut is often one Enter away.</li>
+            <li>Shortcuts that use <code>{{variables}}</code> ask which <strong>environment</strong> to use, with a preview of each value. Pick <strong>Default values</strong> to use the variable defaults.</li>
+            <li>Built-in commands are searchable too: <strong>Add this site</strong>, <strong>Open Options</strong>, <strong>Toggle theme</strong>, <strong>Export configuration</strong>, and <strong>Show tutorial</strong>.</li>
+            <li>The popup filter uses the same search, so names, aliases, categories, and URLs all match there too.</li>
+          </ul>
         </div>
       </div>
     </div>

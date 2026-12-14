@@ -1964,6 +1964,18 @@ document.addEventListener('DOMContentLoaded', () => {
           <li>Variables tab: define variable names and default values</li>
           <li>Environments tab: override values per environment</li>
           <li>Right-click menu shows environment sub-options automatically</li>
+          <li>The Command Palette asks which environment to use, with a value preview</li>
+        </ul>`
+    },
+    {
+      icon: '⌨️',
+      title: 'Command Palette',
+      body: `<p>Press <code>Ctrl+Shift+P</code> (<code>Cmd+Shift+P</code> on Mac) on any web page to search and run your shortcuts without the mouse.</p>
+        <ul class="tutorial-tip-list">
+          <li>Type to match names, aliases, and categories; arrow keys move, <code>Enter</code> runs, <code>Esc</code> closes</li>
+          <li>Select text first and <code>Enter</code> searches it right away</li>
+          <li>Empty search shows suggestions in your popup sort order: default, recent, or most used</li>
+          <li>Commands like <strong>Add this site</strong> and <strong>Export configuration</strong> are searchable too</li>
         </ul>`
     },
     {

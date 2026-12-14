@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Custom Search Shortcuts | Right-Click Search",
   "short_name": "Custom Search Shortcuts",
-  "version": "9.1.1.0",
+  "version": "9.2.0.0",
   "description": "Right-click to instantly search selected text on prelist or any custom website. Your ultimate productivity tool.",
   "author": "Vinay Chowdary Duvvada",
   "homepage_url": "https://vinayduvvada.github.io/project.html?id=custom-search-shortcuts",
@@ -28,9 +28,26 @@
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["content_script.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "url_builder.js",
+        "search_engine.js",
+        "palette.js",
+        "content_script.js"
+      ],
       "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "palette.css"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
     }
   ]
 }

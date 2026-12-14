@@ -5,6 +5,10 @@ A Chrome extension that adds customizable search shortcuts to your right-click c
 ![Chrome Extension](https://img.shields.io/badge/Chrome-Extension-blue?logo=google-chrome)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-green)
 ![License](https://img.shields.io/badge/License-MIT-yellow)
+![Chrome Web Store Version](https://img.shields.io/chrome-web-store/v/hfjpbokofaibcjgnkbheeeiogckdockd)
+![Chrome Web Store Rating](https://img.shields.io/chrome-web-store/rating/hfjpbokofaibcjgnkbheeeiogckdockd)
+
+**167 users** on the Chrome Web Store · rated **5.0/5 from 8 ratings** · v9.1.2.0, updated Dec 5, 2026 (checked Dec 8, 2026).
 
 ## ✨ Features
 
@@ -40,6 +44,14 @@ A Chrome extension that adds customizable search shortcuts to your right-click c
 - **Quick Remove**: Press `Backspace` or `Delete` while recording to remove an existing shortcut
 - **Visual Indicator**: A purple dot badge appears on the keyboard icon for URLs that have a shortcut assigned
 - **Settings Overview**: View and manage all assigned shortcuts from the Settings tab under "Assigned Keyboard Shortcuts"
+
+### Command Palette & Search Everywhere
+- **Command Palette**: Press `Ctrl+Shift+P` (`Cmd+Shift+P` on Mac) on any page to open a keyboard-first palette. Fuzzy-search shortcuts and commands, run with `Enter`, `Esc` closes.
+- **Search everywhere**: One shared fuzzy search engine powers the popup filter and the palette. A query matches shortcut names, aliases, categories, and URLs, ranked exact, prefix, word-start, substring, then subsequence.
+- **Run without selecting text**: Pick a shortcut with text selected and the search runs at once. With nothing selected, the palette asks for the query first.
+- **Suggestions follow your sort setting**: With an empty search, the palette lists shortcuts in your popup sort order (default with favorites first, recent, or most used), so the right one is often one `Enter` away.
+- **Environments**: Shortcuts that use `{{variables}}` ask which environment to use, with a preview of each value, or pick Default values. The settings page and help tutorial explain the palette too.
+- **Built-in commands**: Add this site, Open Options, Toggle theme, Export configuration, Show tutorial — all searchable from the palette.
 
 ### Omnibox Search
 - **Address Bar Integration**: Type `cs` in Chrome's address bar, press `Tab`, then type a shortcut name followed by your query
@@ -84,7 +96,7 @@ A Chrome extension that adds customizable search shortcuts to your right-click c
 ## 🚀 Installation
 
 ### From Chrome Web Store
-[Extensions - Chrome Web Store](https://chromewebstore.google.com/detail/custom-search-shortcuts/hfjpbokofaibcjgnkbheeeiogckdockd)
+[Custom Search Shortcuts on the Chrome Web Store](https://chromewebstore.google.com/detail/custom-search-shortcuts-r/hfjpbokofaibcjgnkbheeeiogckdockd)
 
 ### Manual Installation (Developer Mode)
 
@@ -490,6 +502,14 @@ The Settings tab (gear icon, rightmost tab) provides centralized configuration:
 
 
 ## 📊 Version History
+
+### v9.2
+- **Command Palette**: Press `Ctrl+Shift+P` (`Cmd+Shift+P` on Mac) on any page to open a keyboard-first overlay. Fuzzy-search shortcuts and commands, run with `Enter`, `Esc` closes.
+- **Search everywhere**: One shared fuzzy search engine behind the popup filter and the palette — matches names, aliases, categories, and URLs, ranked exact, prefix, word-start, substring, then subsequence.
+- **Palette commands**: Add this site (prefills the options form with the clean template), Open Options, Toggle theme, Export configuration, Show tutorial.
+- **Query flow**: With text selected on the page, `Enter` runs the search immediately; with nothing selected, the palette asks for the query first.
+- **Sort-ordered suggestions**: Empty-search suggestions follow the popup sort setting (default, recent, most used).
+- **Environment picker**: Shortcuts with `{{variables}}` ask which environment to use, with a value preview. Palette details added to the settings page and help tutorial.
 
 ### v9.1
 - **Starter Packs (onboarding)**: The Presets tab now shows a "Starter packs" section above the preset filters: 4 cards with an icon, name, blurb, "N searches", and a button.
