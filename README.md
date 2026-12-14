@@ -2,11 +2,11 @@
 
 A Chrome extension that adds customizable search shortcuts to your right-click context menu. Quickly search selected text across multiple search engines and websites with support for environment variables and dynamic URL templates.
 
+👉 **[Install Custom Search Shortcuts from the Chrome Web Store](https://chromewebstore.google.com/detail/custom-search-shortcuts-r/hfjpbokofaibcjgnkbheeeiogckdockd)**
+
 ![Chrome Extension](https://img.shields.io/badge/Chrome-Extension-blue?logo=google-chrome)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-green)
 ![License](https://img.shields.io/badge/License-MIT-yellow)
-![Chrome Web Store Version](https://img.shields.io/chrome-web-store/v/hfjpbokofaibcjgnkbheeeiogckdockd)
-![Chrome Web Store Rating](https://img.shields.io/chrome-web-store/rating/hfjpbokofaibcjgnkbheeeiogckdockd)
 
 **167 users** on the Chrome Web Store · rated **5.0/5 from 8 ratings** · v9.1.2.0, updated Dec 5, 2026 (checked Dec 8, 2026).
 
